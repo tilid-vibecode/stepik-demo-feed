@@ -395,6 +395,29 @@ function bump(lesson, kind){ applyBump(lesson, BUMP[kind]||0, kind); }
 
 /* Доля пройденного урока -> вес. Меньше 30% — минус, дальше плюс.
    Потолок около +1.05, то есть примерно как явное «интересно». */
+/* Сколько урок должен пробыть на экране, чтобы уход с него что-то значил.
+   Две секунды: меньше — это проезд, а не «посмотрела и не зашло». */
+var DWELL_MIN = 2000;
+
+/* Считать ли уход с карточки суждением об уроке. Вынесено отдельной
+   функцией, чтобы правило проверялось тестом, а не только глазами.
+   dwellMs считается НЕ с появления карточки, а с момента, когда шаг
+   отрисовался: ноль значит «человек так ничего и не увидел». */
+function judged(dwellMs, maxI){ return maxI > 0 || dwellMs >= DWELL_MIN; }
+
+/* С какого мгновения отсчитывать. Карточка справа монтируется заранее,
+   поэтому её шаг успевает загрузиться ДО того, как до неё доехали, —
+   берём то из двух событий, что случилось позже.
+
+   Чего эта проверка НЕ умеет: отличить загрузившийся шаг от пустой
+   страницы. Событие load у чужого iframe приходит в обоих случаях, а
+   заглянуть внутрь нельзя. То есть если Stepik ответит пустотой, время
+   всё равно пойдёт. Здесь закрыт только перекос предзагрузки. */
+function dwellOf(sl){
+  if(!sl._loaded) return 0;
+  return Date.now() - Math.max(sl._since || 0, sl._loaded);
+}
+
 function bumpProgress(lesson, frac){
   applyBump(lesson, (frac - 0.3) * 1.5, 'progress:' + frac.toFixed(2));
 }
@@ -653,7 +676,7 @@ function goStep(sl, i){
   markDone(sl);
   paint(sl);
   var fr = sl.querySelector('iframe');
-  if(fr) fr.src = stepUrl(sl._lesson, i);
+  if(fr){ sl._loaded = 0; fr.src = stepUrl(sl._lesson, i); }
   else mount(sl);
 }
 
@@ -664,6 +687,9 @@ function mount(sl){
   var fr = document.createElement('iframe');
   fr.src = stepUrl(sl._lesson, sl._i);
   fr.loading = 'eager';
+  // load приходит и для чужого origin — содержимое не видно, но факт
+  // отрисовки известен, а больше ничего и не нужно.
+  fr.onload = function(){ sl._loaded = Date.now(); };
   fr.setAttribute('allow','clipboard-write');
   wrap.appendChild(fr);
 }
@@ -717,15 +743,25 @@ function onActive(idx){
   var slides = document.querySelectorAll('.slide');
   if(activeIdx === idx) return;
 
-  // Уходим с урока: засчитываем ДОЛЮ пройденного, а не проведённое время.
+  /* Уходим с урока: засчитываем ДОЛЮ пройденного, а не проведённое время.
+
+     Но проезд мимо — не суждение. Карточку легко промотать не нарочно:
+     одно движение колеса над шагом уносит урок целиком. Старый код на
+     этом ставил весу темы МИНУС (доля 1/10 даёт -0.3), то есть случайная
+     прокрутка молча говорила ленте «мне это не нравится» — и дальше та
+     честно убирала тему из показов. Поэтому: не задержался и ни одного
+     шага не пролистал — не записываем НИЧЕГО, ни минуса, ни плюса. */
   var prev = slides[activeIdx];
   if(activeIdx >= 0 && prev && prev._lesson){
-    var n = prev._lesson.steps.length;
-    bumpProgress(prev._lesson, n ? (prev._maxI + 1) / n : 0);
+    if(judged(dwellOf(prev), prev._maxI)){
+      var n = prev._lesson.steps.length;
+      bumpProgress(prev._lesson, n ? (prev._maxI + 1) / n : 0);
+    }
     markDone(prev);
   }
 
   activeIdx = idx;
+  if(slides[idx]) slides[idx]._since = Date.now();
   for(var i=0;i<slides.length;i++){
     if(Math.abs(i-idx) <= 1) mount(slides[i]); else unmount(slides[i]);
   }
@@ -857,8 +893,15 @@ function boot(){
     var sl = document.querySelectorAll('.slide')[activeIdx];
     if(e.key === 'ArrowRight' && sl){ e.preventDefault(); goStep(sl, sl._i+1); }
     if(e.key === 'ArrowLeft'  && sl){ e.preventDefault(); goStep(sl, sl._i-1); }
-    if(e.key === 'ArrowDown' || e.key === 'PageDown'){
-      e.preventDefault(); scrollNext(); }
+    /* Вертикальные клавиши в ленте обезврежены. Раньше ↓ звала scrollNext,
+       то есть одно нажатие стоило целого урока; но и без обработчика
+       толку нет — в контейнере со scroll-snap: mandatory родное ↓ тоже
+       доезжает до следующей точки привязки, то есть до следующего урока.
+       Шаг внутри урока с клавиатуры листается стрелками вбок, а урок
+       меняется кнопкой «Следующий урок ↓» или прокруткой. */
+    if(e.key === 'ArrowDown' || e.key === 'ArrowUp' ||
+       e.key === 'PageDown'  || e.key === 'PageUp' || e.key === ' '){
+      e.preventDefault(); }
   });
 }
 
