@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Лента демо-уроков Stepik — прототип</title>
+<!-- Тот же Roboto, что на stepik.org; если сети нет, упадёт на системный. -->
+<link rel="stylesheet" href="https://cdn.stepik.net/static/frontend-build/fonts.css">
+<style>
+  /* Палитра, шрифт, радиусы и высота шапки сняты с живого stepik.org
+     30.12.2026: CSS-переменные --theme-color-base-*, computed-стили
+     шапки, подвала и кнопки «Искать». Ничего не подбиралось на глаз. */
+  :root{
+    --ink:#222;          /* fg-primary      */
+    --ink2:#777;         /* fg-secondary    */
+    --ink3:#999;         /* fg-tertiary     */
+    --line:#eaeaea;      /* bg-level-02     */
+    --line2:#ccc;        /* bg-level-03     */
+    --bg:#f6f6f6;        /* bg-level-01     */
+    --card:#fff;
+    --green0:#e9f9e9;    /* base-accent-00  */
+    --green:#66cc66;     /* base-accent-0   */
+    --green1:#54ad54;    /* base-accent-1 — заливка кнопки «Искать» */
+    --green2:#288b28;    /* base-accent-2   */
+    --blue:#56a4ff;      /* base-action-0 — цвет ссылок */
+    --blue0:#e7f2ff;     /* base-action-00  */
+    --red:#d41f1f;       /* base-danger-2   */
+    --red1:#ff7965;      /* base-danger-1   */
+    --red0:#ffebe8;      /* base-danger-00  */
+    --warn:#ffce6e;      /* base-warning-1  */
+    --hdr:#222;          /* шапка на stepik.org ровно такая */
+    --hdrh:50px;         /* и такой высоты */
+    --ftrh:38px;
+    --rad:4px;           /* радиус кнопок на stepik.org */
+
+    /* Внутри iframe Stepik отдаёт ДЕСКТОПНУЮ раскладку урока: тёмная
+       верхняя полоса 74px и тёмная боковая панель с оглавлением курса
+       (240px на широкой карточке, схлопывается на узкой). Раньше этого
+       не было видно на тёмном фоне ленты. Обрезаем и то, и другое. */
+    --crop:74px;              /* верхняя полоса Stepik */
+    --cropl:12px;             /* боковая панель Stepik */
+    --cropr:16px;             /* тёмная полоса-скроллбар справа */
+    /* Формат карточки. Телефонный выбран не от ограничения, а от паттерна:
+       одна карточка на экран со снэпом работает на узкой высокой карточке,
+       и интерфейс шага Stepik на ~400px сам уходит в мобильную раскладку.
+       На большом экране это узкая колонка посреди пустоты, поэтому формат
+       переключается, а по умолчанию берётся по ширине окна. */
+    --cardw:420px; --cardh:720px;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{
+    background:var(--bg); color:var(--ink); overflow:hidden;
+    display:flex; flex-direction:column;
+    font:16px/1.6 Roboto,-apple-system,BlinkMacSystemFont,"Segoe UI",
+         system-ui,sans-serif;
+  }
+  a{color:var(--blue)}
+
+  /* ---------- шапка Stepik ---------- */
+  .shdr{
+    flex:0 0 auto; height:var(--hdrh); background:var(--hdr); color:#bbb;
+    display:flex; align-items:center; gap:14px; padding:0 16px;
+    font-size:14px;
+  }
+  .shdr__logo{display:flex; align-items:center; flex:0 0 auto}
+  .shdr__logo svg{height:26px; width:auto; display:block}
+  .shdr__badge{
+    flex:0 0 auto; background:var(--warn); color:#4a3200;
+    border-radius:var(--rad); padding:3px 9px; font-size:12px;
+    white-space:nowrap;
+  }
+  .shdr__note{
+    min-width:0; font-size:13px; color:#bbb;
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  }
+  .shdr__note b{color:#ddd; font-weight:500}
+  .shdr__note a{color:var(--blue)}
+  .shdr__x{
+    flex:0 0 auto; background:none; border:0; color:#777; cursor:pointer;
+    font-size:14px; line-height:1; padding:4px;
+  }
+  .shdr__x:hover{color:#bbb}
+
+  /* ---------- подвал Stepik ---------- */
+  .sftr{
+    flex:0 0 auto; height:var(--ftrh); background:var(--bg);
+    border-top:1px solid var(--line); color:var(--ink2); font-size:13px;
+    display:flex; align-items:center; gap:16px; padding:0 16px;
+    overflow:hidden; white-space:nowrap;
+  }
+  .sftr a{color:var(--ink2); text-decoration:none}
+  .sftr a:hover{color:var(--ink); text-decoration:underline}
+  .sftr__dev{margin-left:auto; display:flex; gap:10px; align-items:center}
+  .sftr__dev button{
+    background:none; border:0; color:var(--ink3); cursor:pointer;
+    font:inherit; font-size:13px; padding:4px 2px;
+  }
+  .sftr__dev button:hover{color:var(--ink); text-decoration:underline}
+
+  /* ---------- лента ---------- */
+  #feed{
+    flex:1 1 auto; min-height:0;
+    overflow-y:auto; scroll-snap-type:y mandatory;
+    scroll-behavior:smooth; -webkit-overflow-scrolling:touch;
+  }
+  .slide{
+    height:100%; scroll-snap-align:center; scroll-snap-stop:always;
+    display:flex; align-items:center; justify-content:center; gap:18px;
+  }
+  .col{
+    display:flex; flex-direction:column; gap:8px; align-items:stretch;
+    /* 88px — место под боковые кнопки, чтобы карточка не упиралась в край */
+    width:min(var(--cardw), calc(100vw - 88px));
+  }
+  .card{
+    width:100%; height:var(--cardh);
+    /* высота окна минус шапка, подвал и две кнопки под карточкой */
+    max-height:calc(100vh - var(--hdrh) - var(--ftrh) - 130px);
+    background:var(--card); color:var(--ink);
+    border:1px solid var(--line); border-radius:var(--rad);
+    overflow:hidden; position:relative;
+    box-shadow:0 1px 3px rgba(34,34,34,.08);
+    display:flex; flex-direction:column;
+  }
+  .head{
+    padding:10px 14px 8px; flex:0 0 auto;
+    display:flex; align-items:flex-start; gap:10px;
+  }
+  .head .meta{min-width:0; flex:1 1 auto}
+  .head .t{font-weight:500; font-size:14px; line-height:1.3;
+           overflow:hidden; display:-webkit-box; -webkit-line-clamp:2;
+           -webkit-box-orient:vertical}
+  /* Модуль и урок — тот контекст, без которого шаг не читается. */
+  .head .sub{font-size:12px; color:var(--ink2); margin-top:2px;
+             white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .head .kind{
+    margin-left:auto; flex:0 0 auto;
+    display:flex; flex-direction:column; gap:3px; align-items:flex-end;
+  }
+  .head .kind span{font-size:11px; color:var(--ink2); background:var(--bg);
+                   border:1px solid var(--line); border-radius:var(--rad);
+                   padding:2px 7px; white-space:nowrap; line-height:1.4}
+  /* Полоса прогресса по уроку: сразу видно, что это урок, а не одинокий шаг */
+  .bar{flex:0 0 auto; height:3px; display:flex; gap:2px; padding:0 14px 8px}
+  .bar i{flex:1 1 0; height:3px; background:var(--line); border-radius:2px}
+  .bar i.done{background:var(--green)}
+  .bar i.now{background:var(--green2)}
+  .frameWrap{flex:1 1 auto; position:relative; overflow:hidden;
+             background:#fff; border-top:1px solid var(--line)}
+  .frameWrap iframe{
+    position:absolute; left:calc(-1 * var(--cropl));
+    top:calc(-1 * var(--crop));
+    width:calc(100% + var(--cropl) + var(--cropr));
+    height:calc(100% + var(--crop));
+    border:0;
+  }
+  .ph{position:absolute; inset:0; display:flex; align-items:center;
+      justify-content:center; color:var(--ink3); font-size:14px}
+  .why{
+    flex:0 0 auto; padding:7px 14px; font-size:12px; color:var(--ink2);
+    border-top:1px solid var(--line); background:var(--bg);
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+
+  /* ---------- кнопки под карточкой ---------- */
+  .stepbar{display:flex; gap:8px; width:100%}
+  .btn{
+    border:1px solid transparent; border-radius:var(--rad); cursor:pointer;
+    font-family:inherit; font-size:15px; font-weight:400; padding:9px 0;
+  }
+  .back{flex:0 0 52px; background:#fff; border-color:var(--line2);
+        color:var(--ink2)}
+  .back:disabled{opacity:.4; cursor:default}
+  .fwd{flex:1 1 auto; background:var(--green1); color:#fff}
+  .fwd:disabled{background:var(--bg); border-color:var(--line);
+                color:var(--ink3); cursor:default}
+  .nextLesson{
+    width:100%; background:#fff; border-color:var(--line2);
+    color:var(--ink);
+  }
+  .nextLesson.primary{background:var(--green1); border-color:transparent;
+    color:#fff}
+  .back:not(:disabled):hover,.nextLesson:not(.primary):hover{
+    background:var(--bg); border-color:var(--ink3)}
+  .fwd:not(:disabled):hover,.nextLesson.primary:hover{background:var(--green2)}
+
+  /* ---------- боковые кнопки ---------- */
+  .rail{display:flex; flex-direction:column; gap:12px}
+  .rb{display:flex; flex-direction:column; align-items:center; gap:3px}
+  .rail button{
+    width:52px; height:52px; border-radius:50%; border:1px solid var(--line);
+    background:#fff; color:var(--ink); font-size:19px; cursor:pointer;
+    display:flex; align-items:center; justify-content:center;
+    box-shadow:0 1px 3px rgba(34,34,34,.08);
+    transition:transform .12s ease, background .12s ease;
+  }
+  .rail button:hover{transform:scale(1.07)}
+  .rail button.good:hover{background:var(--green0); border-color:var(--green)}
+  .rail button.bad:hover{background:var(--red0); border-color:var(--red1)}
+  .rail button.block:hover{background:var(--red0); border-color:var(--red1)}
+  /* Иконки без подписей тоже приходится угадывать, поэтому подписаны все. */
+  .rail .lbl{font-size:11px; color:var(--ink2); text-align:center;
+             white-space:nowrap}
+
+  /* ---------- выбор интересов ---------- */
+  #onboard{
+    position:fixed; left:0; right:0; top:var(--hdrh); bottom:var(--ftrh);
+    z-index:50; background:var(--bg);
+    display:flex; padding:24px; overflow-y:auto;
+  }
+  /* margin:auto вместо align-items:center — при центрировании флексом
+     содержимое выше экрана обрезается сверху и доскроллить до него нельзя. */
+  #onboard .box{max-width:620px; margin:auto}
+  #onboard h1{font-size:28px; font-weight:700; margin:0 0 8px;
+              line-height:1.25}
+  #onboard p{color:var(--ink2); margin:0 0 20px; font-size:15px}
+  .chips{display:flex; flex-wrap:wrap; gap:8px; margin-bottom:24px}
+  .chip{
+    border:1px solid var(--line2); background:#fff; color:var(--ink);
+    padding:7px 14px; border-radius:var(--rad); cursor:pointer;
+    font:inherit; font-size:14px;
+  }
+  .chip:hover{border-color:var(--ink3)}
+  .chip[aria-pressed="true"]{background:var(--green0);
+    border-color:var(--green1); color:var(--green2)}
+  .go{background:var(--green1); color:#fff; border:0; padding:9px 25px;
+    border-radius:var(--rad); cursor:pointer; font:inherit; font-size:16px}
+  .go:hover{background:var(--green2)}
+  .skip{background:none; border:0; color:var(--blue); cursor:pointer;
+    margin-left:14px; font:inherit; font-size:15px}
+  .skip:hover{text-decoration:underline}
+
+  /* ---------- панель весов ---------- */
+  #dbg{
+    position:fixed; right:12px; bottom:calc(var(--ftrh) + 10px); z-index:40;
+    width:300px; background:#fff; border:1px solid var(--line);
+    border-radius:var(--rad); padding:12px 14px; font-size:13px;
+    box-shadow:0 2px 8px rgba(34,34,34,.12); display:none;
+  }
+  #dbg.on{display:block}
+  #dbg h3{margin:0 0 8px; font-size:12px; color:var(--ink2);
+          font-weight:500; letter-spacing:.02em}
+  .w{display:flex; align-items:center; gap:8px; margin:3px 0}
+  .w .n{flex:1 1 auto; overflow:hidden; text-overflow:ellipsis;
+        white-space:nowrap}
+  .w .bar2{flex:0 0 70px; height:5px; background:var(--line);
+           border-radius:3px; overflow:hidden}
+  .w .bar2 i{display:block; height:100%; background:var(--green1)}
+  /* ---------- узкий экран ---------- */
+  @media (max-width:900px){
+    /* Узкая шапка: остаётся логотип и плашка «тестовый режим».
+       Селектор с .shdr — базовое правило ниже по файлу и иначе перебивает. */
+    .shdr .shdr__notewrap{display:none}
+  }
+  @media (max-width:700px){
+    /* В подвале на телефоне помещается только копирайт и одна ссылка. */
+    .sftr a:nth-of-type(n+2){display:none}
+    .sftr{gap:12px; font-size:12px}
+    .sftr__dev button{font-size:12px}
+  }
+  @media (max-width:560px){
+    /* Переключатели прототипа в строку подвала уже не влезают. */
+    .sftr__dev{display:none}
+  }
+  @media (max-width:620px){
+    .slide{flex-direction:column; gap:10px; justify-content:center}
+    .col{width:calc(100vw - 16px)}
+    /* Боковые кнопки становятся нижним рядом — иначе не влезают. */
+    .rail{flex-direction:row; gap:14px; justify-content:center}
+    .rail button{width:44px; height:44px; font-size:17px}
+    .rail .lbl{font-size:10px}
+    .card{max-height:calc(100vh - var(--hdrh) - var(--ftrh) - 230px)}
+    #onboard h1{font-size:23px}
+  }
+  .shdr__notewrap{display:flex; align-items:center; gap:4px; min-width:0}
+</style>
+</head>
+<body>
+
+<header class="shdr">
+  <a class="shdr__logo" href="https://stepik.org/catalog" target="_blank"
+     rel="noopener" title="Stepik"><svg aria-label="Stepik" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" x="0px" y="0px" viewBox="0 0 400 102" style="enable-background:new 0 0 400 102;" xml:space="preserve"> <g> <g> <path fill="#ffffff" d="M338.3,75.6c-2,0-3.7-1.7-3.7-3.7V26.4c0-2,1.6-3.7,3.7-3.7c2,0,3.7,1.6,3.7,3.7v45.5 C342,73.9,340.3,75.6,338.3,75.6z"/> <path fill="#ffffff" d="M212.4,65.1c-1.5-1.2-3.6-1-4.9,0.5c-3.3,4.1-11.5,3.1-13.6,2.2c-3.1-1.2-4.6-3.8-4.6-7.6V35.3h16.3 c2,0,3.7-1.6,3.7-3.7c0-2-1.6-3.7-3.7-3.7h-16.3V9.3c0-1.9-1.5-3.5-3.5-3.5c-1.9,0-3.4,1.5-3.4,3.5v50.9c0,6.6,3.2,11.7,8.9,14 c1.8,0.7,4.6,1.3,7.7,1.3c4.9,0,10.5-1.4,13.9-5.6C214.1,68.4,213.9,66.3,212.4,65.1z"/> <path fill="#ffffff" d="M155.8,75.8c-1.1,0-2.3-0.1-3.4-0.2c-12-1.5-19.2-7.1-19.2-14.8c0-2,1.6-3.7,3.7-3.7c2,0,3.7,1.7,3.7,3.7 c0,3.6,5,6.5,12.8,7.5c7.8,1,13.3-2.9,14.1-5.9c0.5-1.8,0.3-3.4-0.5-4.7c-0.9-1.4-2.4-2.3-4.7-2.8c-15.7-2.8-26.1-5.4-27.6-15.3 c-0.5-3.6,0.5-7.2,2.9-10c3.4-4,9.3-6.3,16.2-6.3c12.6,0,20.8,5.6,20.8,14.4c0,2-1.7,3.7-3.7,3.7c-2,0-3.7-1.7-3.7-3.7 c0-5.2-7.2-7-13.4-7c-4.6,0-8.6,1.4-10.6,3.7c-1,1.2-1.5,2.6-1.2,4.1c0.6,3.7,3.9,6,21.7,9.1l0.1,0c5.4,1.1,8.2,4,9.5,6.1 c1.9,3,2.4,6.7,1.4,10.5C172.9,70.3,165.7,75.8,155.8,75.8z"/> <path fill="#ffffff" d="M240.6,75.8c-14.5,0-26.3-11.8-26.3-26.2c0-14.5,11.8-26.2,26.3-26.2c13.2,0,24.5,9.9,26.1,23 c0.2,1.7-0.7,3.1-1.3,3.8c-0.9,1-2.1,1.6-3.3,1.6h-40.3c1,9.4,9.1,16.8,18.8,16.8c6.5,0,13.1-3.4,15.9-8.1c1-1.8,3.3-2.3,5-1.3 s2.4,3.3,1.3,5C258.8,71,249.8,75.8,240.6,75.8z M222.4,44.3h36.4c-2.3-7.9-9.7-13.6-18.2-13.6C232,30.7,224.7,36.4,222.4,44.3z" /> <path fill="#ffffff" d="M299.9,23.3c-7.4,0-14.1,3.1-18.9,8v-4.4c0-2-1.7-3.7-3.7-3.7c-2,0-3.7,1.6-3.7,3.7V90c0,2,1.6,3.7,3.7,3.7 c2,0,3.7-1.7,3.7-3.7V67.7c4.8,5,11.5,8,18.9,8c14.5,0,26.2-11.8,26.2-26.2C326.1,35.1,314.4,23.3,299.9,23.3z M299.9,68.4 c-10.4,0-18.9-8.5-18.9-18.9c0-10.4,8.5-18.9,18.9-18.9c10.4,0,18.9,8.5,18.9,18.9C318.8,59.9,310.3,68.4,299.9,68.4z"/> <path fill="#ffffff" d="M390.8,75.4c-3.6,0-7.2-1.6-10.5-4.7c-2.5-2.4-18.5-18.5-19.1-19.2c-0.7-0.7-1.1-1.6-1.1-2.6 c0-1,0.4-1.9,1.1-2.6l22-21.5c1.5-1.4,3.8-1.4,5.2,0.1c1.4,1.4,1.4,3.8-0.1,5.2L369,48.9c4.7,4.8,14.5,14.6,16.3,16.4 c2,1.9,3.9,2.8,5.7,2.7c0.5,0,1.7,0,2.7,0c2,0,3.7,1.7,3.7,3.7s-1.7,3.6-3.7,3.7c-1,0-2,0-2.5,0C391.1,75.4,390.9,75.4,390.8,75.4 z"/> <path fill="#ffffff" d="M355.2,75.5c-2,0-3.7-1.6-3.7-3.7V9.2c0-2,1.7-3.7,3.7-3.7c2,0,3.7,1.6,3.7,3.7v62.6 C358.9,73.9,357.2,75.5,355.2,75.5z"/> <path fill="#ffffff" d="M338.4,15.2c2.6,0,4.7-2.1,4.7-4.7c0-2.6-2.1-4.7-4.7-4.7c-2.6,0-4.7,2.1-4.7,4.7 C333.7,13.1,335.8,15.2,338.4,15.2z"/> </g> <g> <path fill="#FFFFFF" d="M92.8,27.3L76.4,10.8C70,4.5,61.6,1,52.6,1s-17.4,3.5-23.7,9.8L12.5,27.3C6.1,33.6,2.6,42,2.6,51 s3.5,17.4,9.8,23.7l16.4,16.4c6.3,6.3,14.8,9.8,23.7,9.8c8.7,0,17-3.3,23.3-9.4l0,0l0,0l16.8-16.8c6.3-6.3,9.8-14.8,9.8-23.7 C102.6,42,99.2,33.6,92.8,27.3z"/> <path fill="#222222" d="M64.7,79.9c-3.1,3-7.4,4.9-12,4.9c-4.8,0-9.1-1.9-12.3-5.1l8.1-8.1c1.1,1.1,2.5,1.7,4.2,1.7 c1.6,0,3.1-0.7,4.2-1.7l16.4-16.4c1.1-1.1,1.7-2.5,1.7-4.2c0-1.6-0.7-3.1-1.7-4.2c-1.1-1.1-2.5-1.7-4.2-1.7s-3.1,0.7-4.2,1.7 L48.5,63.3c-3.1,3.1-7.5,5.1-12.3,5.1c-4.8,0-9.1-2-12.3-5.1c-3.1-3.1-5.1-7.5-5.1-12.3c0-4.8,1.9-9.1,5.1-12.3l16.4-16.4 c3.1-3.1,7.5-5.1,12.3-5.1s9.1,1.9,12.3,5.1l-8.1,8.1c-1.1-1.1-2.5-1.7-4.2-1.7s-3.1,0.7-4.2,1.7L32,46.8 c-1.1,1.1-1.7,2.5-1.7,4.2c0,1.6,0.7,3.1,1.7,4.2c1.1,1.1,2.5,1.7,4.2,1.7c1.6,0,3.1-0.7,4.2-1.7l16.4-16.4 c3.1-3.1,7.5-5.1,12.3-5.1s9.1,1.9,12.3,5.1c3.1,3.1,5.1,7.5,5.1,12.3c0,4.8-1.9,9.1-5.1,12.3L64.7,79.9z"/> </g> </g> </svg></a>
+  <span class="shdr__badge">тестовый режим</span>
+  <span class="shdr__notewrap" id="login">
+    <span class="shdr__note"><b>Лента демо-уроков</b> — эксперимент, а не
+      раздел Stepik. Без входа шаг виден, но ответ не принимается.</span>
+    <button class="shdr__x" id="loginX" title="скрыть">&#10005;</button>
+  </span>
+</header>
+
+<div id="onboard"><div class="box">
+  <h1>Лента демо-уроков</h1>
+  <p>Выберите, что вам интересно — лента подстроится. Можно пропустить:
+     тогда она разберётся по тому, что вы смотрите и решаете.</p>
+  <div class="chips" id="chips"></div>
+  <button class="go" id="start">Показать ленту</button>
+  <button class="skip" id="skipPick">Пропустить</button>
+</div></div>
+
+<div id="feed"></div>
+
+<footer class="sftr">
+  <span>&copy; 2013 &mdash; 2026. Stepik</span>
+  <a href="https://welcome.stepik.org/ru/terms" target="_blank"
+     rel="noopener">Пользовательское соглашение</a>
+  <a href="https://welcome.stepik.org/ru/privacy" target="_blank"
+     rel="noopener">Политика конфиденциальности</a>
+  <a href="https://help.stepik.org/article/81097" target="_blank"
+     rel="noopener">Сведения об организации</a>
+  <span class="sftr__dev">
+    <button id="sizeBtn">формат: телефон</button>
+    <button id="dbgBtn">веса интересов</button>
+  </span>
+</footer>
+
+<div id="dbg"><h3>ЧТО ЛЕНТА ПРО ВАС ДУМАЕТ</h3><div id="dbgBody"></div></div>
+
+<script>window.LESSONS_INLINE=[{"lesson_id":2840195,"lesson_title":"Урок 1. Канал 1090 МГц и импульсный сигнал ADS-B","section_title":"Модуль 1. Физический уровень 1090 МГц","course_id":314010,"course_title":"Python. ADS-B: декодирование сигналов 1090 МГц","summary":"Практический курс по приёму и декодированию сигналов ADS-B на частоте 1090 МГц на Python. Пройдёте весь путь от преамбулы и PPM до CRC-24, координат CPR, мультилатерации MLAT и защиты от ложных целей. 13 уроков, 160 вопр","tags":["Информационные технологии","Python","Алгоритмы и структуры данных","Обработка и анализ данных","Электроника и аппаратное обеспечение","Математика и статистика","Прикладная математика","Инженерное дело","Аэрокосмические технологии"],"is_paid":true,"steps":[{"step_id":13202938,"position":1,"block":"video"},{"step_id":13202595,"position":2,"block":"text"},{"step_id":13202597,"position":3,"block":"text"},{"step_id":13202598,"position":4,"block":"text"},{"step_id":13202599,"position":5,"block":"text"},{"step_id":13202601,"position":6,"block":"text"},{"step_id":13202602,"position":7,"block":"text"},{"step_id":13202603,"position":8,"block":"text"},{"step_id":13202605,"position":9,"block":"choice"},{"step_id":13202606,"position":10,"block":"choice"},{"step_id":13202607,"position":11,"block":"choice"},{"step_id":13202609,"position":12,"block":"choice"},{"step_id":13202610,"position":13,"block":"choice"},{"step_id":13202611,"position":14,"block":"choice"},{"step_id":13202612,"position":15,"block":"choice"},{"step_id":13202613,"position":16,"block":"number"},{"step_id":13202615,"position":17,"block":"number"},{"step_id":13202616,"position":18,"block":"string"},{"step_id":13202617,"position":19,"block":"code"},{"step_id":13202619,"position":20,"block":"text"}]},{"lesson_id":2838534,"lesson_title":"Пробный урок: 8 задач по четырём темам","section_title":"Задание 14. Электронные таблицы","course_id":313950,"course_title":"ОГЭ по информатике 2027: тренажёр заданий 1–16","summary":"Самостоятельная подготовка к ОГЭ по информатике 2027 для 9 класса. Все 16 номеров, 32 урока и 142 задания с автопроверкой. Скачайте файлы для практики и проверьте себя на полном варианте за 150 минут.","tags":["Подготовка к экзаменам","Выпускные экзамены в школе","Подготовка к ОГЭ"],"is_paid":true,"steps":[{"step_id":13192798,"position":1,"block":"text"},{"step_id":13192799,"position":2,"block":"choice"},{"step_id":13192800,"position":3,"block":"choice"},{"step_id":13192801,"position":4,"block":"choice"},{"step_id":13192802,"position":5,"block":"choice"},{"step_id":13192823,"position":6,"block":"choice"},{"step_id":13193697,"position":7,"block":"text"},{"step_id":13193698,"position":8,"block":"choice"},{"step_id":13193699,"position":9,"block":"choice"},{"step_id":13193700,"position":10,"block":"choice"}]},{"lesson_id":2836993,"lesson_title":"Урок 1. Зачем нужен сенсор фьюжн","section_title":"Модуль 1. Сенсор фьюжн и ориентация","course_id":313881,"course_title":"Sensor Fusion и навигация PRO","summary":"Практический курс по объединению данных с датчиков (сенсор фьюжн) и навигации без GPS на Python. Переведёте сырые регистры IMU в физические величины, соберёте ESKF для INS/GNSS, подключите UWB и трекинг, а в проекте оцен","tags":["Информационные технологии","Python","Алгоритмы и структуры данных","Аналитика и исследование данных","Инженерное дело","Аэрокосмические технологии","Инженерия данных"],"is_paid":true,"steps":[{"step_id":13184413,"position":1,"block":"video"},{"step_id":13184174,"position":2,"block":"text"},{"step_id":13184175,"position":3,"block":"text"},{"step_id":13184176,"position":4,"block":"text"},{"step_id":13184177,"position":5,"block":"choice"},{"step_id":13184178,"position":6,"block":"choice"},{"step_id":13184179,"position":7,"block":"choice"},{"step_id":13184180,"position":8,"block":"choice"},{"step_id":13184181,"position":9,"block":"choice"},{"step_id":13184182,"position":10,"block":"choice"},{"step_id":13184183,"position":11,"block":"choice"},{"step_id":13184184,"position":12,"block":"number"},{"step_id":13184185,"position":13,"block":"number"},{"step_id":13184186,"position":14,"block":"string"},{"step_id":13184187,"position":15,"block":"code"},{"step_id":13184188,"position":16,"block":"text"}]},{"lesson_id":2835635,"lesson_title":"Почему сумма в отчёте неверна","section_title":"Прайс, продажи и возвраты","course_id":313780,"course_title":"Excel на собеседовании: ВПР, сводные таблицы и поиск ошибок","summary":"Пройдите пробное собеседование в Excel. Подставьте цены, соберите сводную и найдите ошибку, из-за которой выручка магазина не сходится.","tags":["Информационные технологии","Аналитика и исследование данных","Обработка и анализ данных","Личностный рост","Цифровая грамотность","Excel и Google Таблицы","Карьерный рост ","Поиск работы: резюме и собеседования"],"is_paid":true,"steps":[{"step_id":13175122,"position":1,"block":"number"},{"step_id":13175125,"position":2,"block":"text"},{"step_id":13175128,"position":3,"block":"choice"},{"step_id":13175131,"position":4,"block":"number"},{"step_id":13175133,"position":5,"block":"choice"}]},{"lesson_id":2835371,"lesson_title":"Почему в двух отчётах разная выручка?","section_title":"Как проверить выручку на данных заказов","course_id":313766,"course_title":"ClickHouse для аналитика: 200 задач SQL и проект по доставке","summary":"Почему в двух отчётах за одно утро разная выручка? Найдите причину в журнале заказов, а в финале решите, стоит ли оплачивать доставку за счёт компании. Пишите SQL в ClickHouse прямо в уроках Stepik.","tags":[],"is_paid":true,"steps":[{"step_id":13173643,"position":1,"block":"text"},{"step_id":13173665,"position":2,"block":"number"},{"step_id":13173666,"position":3,"block":"number"},{"step_id":13173670,"position":4,"block":"number"},{"step_id":13173672,"position":5,"block":"number"},{"step_id":13173674,"position":6,"block":"number"},{"step_id":13173676,"position":7,"block":"number"},{"step_id":13173677,"position":8,"block":"text"}]},{"lesson_id":2835240,"lesson_title":"Вопросы 1–10","section_title":"🟢 Уровень Junior","course_id":313756,"course_title":"Linux — подготовка к собеседованию. Junior | Middle","summary":"Подготовься к собеседованию по Linux на позицию системного администратора или DevOps-инженера. В курсе 50 тестов с разборами и 30 вопросов для пробного собеседования на уровнях Junior и Middle.","tags":["Информационные технологии","Bash","DevOps и системное администрирование","Операционные системы","Компьютерные сети","Linux"],"is_paid":true,"steps":[{"step_id":13172534,"position":1,"block":"choice"},{"step_id":13172535,"position":2,"block":"text"},{"step_id":13172537,"position":3,"block":"choice"},{"step_id":13172538,"position":4,"block":"text"},{"step_id":13172539,"position":5,"block":"choice"},{"step_id":13172541,"position":6,"block":"text"},{"step_id":13172542,"position":7,"block":"choice"},{"step_id":13172544,"position":8,"block":"text"},{"step_id":13172615,"position":9,"block":"choice"},{"step_id":13172616,"position":10,"block":"text"},{"step_id":13172617,"position":11,"block":"choice"},{"step_id":13172618,"position":12,"block":"text"},{"step_id":13172619,"position":13,"block":"choice"},{"step_id":13172620,"position":14,"block":"text"},{"step_id":13172621,"position":15,"block":"choice"},{"step_id":13172623,"position":16,"block":"text"},{"step_id":13172624,"position":17,"block":"choice"},{"step_id":13172625,"position":18,"block":"text"},{"step_id":13172626,"position":19,"block":"choice"},{"step_id":13172627,"position":20,"block":"text"}]},{"lesson_id":2834482,"lesson_title":"Семь штук, которых нет. Особенности empty()","section_title":"Как искать ошибки в PHP","course_id":313729,"course_title":"PHP на практике. Разбор ошибок интернет-магазина","summary":"На складе ни одного термоса, а сайт продаёт ещё семь. Исправь ошибку в PHP прямо в браузере. В курсе 5 задач с автопроверкой. Первую можно решить бесплатно в уроке 1.3. Для тех, кто уже знает основы PHP.","tags":["Информационные технологии","Языки программирования","PHP"],"is_paid":true,"steps":[{"step_id":13167005,"position":1,"block":"text"},{"step_id":13167018,"position":2,"block":"choice"},{"step_id":13167020,"position":3,"block":"choice"},{"step_id":13167022,"position":4,"block":"choice"},{"step_id":13167023,"position":5,"block":"choice"},{"step_id":13167025,"position":6,"block":"text"},{"step_id":13167709,"position":7,"block":"text"},{"step_id":13189027,"position":8,"block":"code"}]},{"lesson_id":2834363,"lesson_title":"Что на самом деле делает ИИ","section_title":"Модуль 1. ИИ как рабочий инструмент","course_id":313719,"course_title":"ИИ на практике: от промпта до результата без программирования","summary":"Научитесь использовать генеративный ИИ для повседневных задач, учёбы и работы: ставить точные задачи, анализировать документы, готовить тексты и таблицы, проверять факты и создавать воспроизводимые рабочие процессы. Без ","tags":["Информационные технологии","Аналитика и исследование данных","Наука о данных","Искусственный интеллект"],"is_paid":true,"steps":[{"step_id":13166500,"position":1,"block":"text"},{"step_id":13166528,"position":2,"block":"choice"}]},{"lesson_id":2834339,"lesson_title":"Сколько осталось заплатить","section_title":"От одного урока до журнала с оплатами","course_id":313716,"course_title":"Excel для репетитора: учёт занятий, оплат и долгов","summary":"Соберите в Excel журнал занятий и оплат. Проверьте долги и авансы по каждому ученику, учтите переносы, пропуски и возвраты.","tags":["Личностный рост","Цифровая грамотность","Excel и Google Таблицы"],"is_paid":true,"steps":[{"step_id":13166391,"position":1,"block":"number"},{"step_id":13166409,"position":2,"block":"text"},{"step_id":13166413,"position":3,"block":"choice"},{"step_id":13166414,"position":4,"block":"number"},{"step_id":13166415,"position":5,"block":"choice"},{"step_id":13166416,"position":6,"block":"number"}]},{"lesson_id":2833674,"lesson_title":"Проектирование структуры данных","section_title":"Архитектура 1С 8.3 и проектирование базы","course_id":313684,"course_title":"Разработка бизнес-приложений в 1С: от объектов до отчётов СКД","summary":"Практический курс по 1С:Предприятие 8.3 с нуля: создадим сквозную базу «Учёт заказов и склада», освоим встроенный язык, регистры накопления, язык запросов и отчёты на СКД.","tags":["Информационные технологии","Языки программирования","1C"],"is_paid":true,"steps":[{"step_id":13164062,"position":1,"block":"text"},{"step_id":13164071,"position":2,"block":"text"},{"step_id":13164072,"position":3,"block":"choice"}]},{"lesson_id":2833138,"lesson_title":"Первый отчёт за 20 минут","section_title":"Первый результат","course_id":313675,"course_title":"Нейросети для работы: Excel, Word и отчёты за один вечер","summary":"Научитесь составлять проверяемые деловые письма, таблицы с формулами и рабочие отчёты с помощью нейросетей. 13 практических уроков, 15 готовых запросов, задачи с ответами и шаблоны для Excel и Word. Без программирования ","tags":["Бизнес и менеджмент","Деловая коммуникация"],"is_paid":true,"steps":[{"step_id":13162368,"position":1,"block":"text"},{"step_id":13162627,"position":2,"block":"choice"},{"step_id":13162626,"position":3,"block":"choice"},{"step_id":13162625,"position":4,"block":"choice"},{"step_id":13162624,"position":5,"block":"choice"}]},{"lesson_id":2836024,"lesson_title":"Карточка недоступна ≠ изменений нет","section_title":"Бесплатный демоурок","course_id":313636,"course_title":"ИИ для практикующего юриста: документы, договоры, источники","summary":"Четыре урока о том, как организовать материалы спора, сравнить договоры, проверить ответы ИИ и собрать безопасный рабочий шаблон юриста.","tags":["Учебные и академические дисциплины","Социальные и гуманитарные науки","Юриспруденция"],"is_paid":true,"steps":[{"step_id":13177321,"position":1,"block":"text"},{"step_id":13177399,"position":2,"block":"video"},{"step_id":13177405,"position":3,"block":"choice"}]},{"lesson_id":2832116,"lesson_title":"Как устроен курс и первая программа","section_title":"Старт: от нуля до первой программы","course_id":313616,"course_title":"Rust с нуля до Junior: практика и 3 проекта для портфолио","summary":"Практический Rust с нуля с ИИ-преподавателем Алексом Марковым. Начинаем с установки, ввода и вывода, затем учимся владению памятью, безопасной обработке ошибок, тестам и асинхронности. 48 задач, схемы и три проекта для п","tags":["Информационные технологии","Языки программирования","Rust"],"is_paid":true,"steps":[{"step_id":13155597,"position":1,"block":"text"},{"step_id":13155630,"position":2,"block":"choice"},{"step_id":13155707,"position":3,"block":"code"}]},{"lesson_id":2831902,"lesson_title":"Как работает искусственный интеллект","section_title":"Знакомство с искусственным интеллектом","course_id":313606,"course_title":"ИИ с нуля: от пользователя до создателя","summary":"Практический курс по искусственному интеллекту для начинающих. Научитесь работать с нейросетями, создавать эффективные промпты, тексты, изображения и собственные цифровые продукты без программирования.","tags":["Личностный рост","Цифровая грамотность","Навыки работы с ИИ"],"is_paid":true,"steps":[{"step_id":13154910,"position":1,"block":"text"},{"step_id":13154926,"position":2,"block":"text"},{"step_id":13154924,"position":3,"block":"text"},{"step_id":13154923,"position":4,"block":"choice"},{"step_id":13154922,"position":5,"block":"choice"},{"step_id":13154925,"position":6,"block":"choice"}]},{"lesson_id":2831415,"lesson_title":"От сообщения до ответа","section_title":"Бот, который действительно нужен","course_id":313585,"course_title":"Чат-бот ВКонтакте с нуля: меню и запуск 24/7 в облаке","summary":"Соберите собственного чат-бота ВКонтакте: меню, ответы на вопросы, безопасное подключение Callback API и облачный запуск. Готовый JavaScript, 19 автоматических проверок и практика без платной нейросети. Подходит админист","tags":["Информационные технологии","Разработка программного обеспечения","Чат-боты"],"is_paid":true,"steps":[{"step_id":13151385,"position":1,"block":"text"},{"step_id":13151439,"position":2,"block":"choice"},{"step_id":13151438,"position":3,"block":"choice"}]},{"lesson_id":2831005,"lesson_title":"Токен, вектор, вероятность: он угадывает следующее слово","section_title":"Модуль 1. Как модель думает (и почему врёт)","course_id":313566,"course_title":"Как работает ИИ: 7 механизмов — от токена до агента","summary":"Курс для тех, кто пользуется нейросетями каждый день и хочет понимать, что происходит: почему ИИ врёт и всё забывает, что такое контекст, память и агент, как проверить результат и сколько это стоит. 7 модулей, 21 урок, п","tags":["Информационные технологии","Нейронные сети","Искусственный интеллект","Цифровая грамотность","Навыки работы с ИИ","ИИ-агенты","Аналитика и исследование данных","Наука о данных","Личностный рост"],"is_paid":true,"steps":[{"step_id":13149505,"position":1,"block":"text"},{"step_id":13149506,"position":2,"block":"text"},{"step_id":13149507,"position":3,"block":"text"},{"step_id":13149508,"position":4,"block":"choice"},{"step_id":13149509,"position":5,"block":"matching"},{"step_id":13149657,"position":6,"block":"text"}]},{"lesson_id":2829781,"lesson_title":"Проектирование БД в 3НФ и ER-диаграмма по ТЗ","section_title":"Разбор ТЗ, проектирование БД и диаграмм","course_id":313506,"course_title":"Разработка ПО и БД: подготовка к демоэкзамену и «Профессионалам»","summary":"Пошаговая сборка приложения с базой данных по стандартам Демонстрационного экзамена (09.02.07) и чемпионата «Профессионалы». Проектирование БД в 3НФ, диаграммы в draw.io, авторизация и CRUD на C# + SQLite, юнит-тесты и д","tags":["Информационные технологии","Языки программирования","SQL","Базы данных","Разработка программного обеспечения","Разработка приложений для настольных ПК","Подготовка к экзаменам","Сертификационная подготовка"],"is_paid":true,"steps":[{"step_id":13143400,"position":1,"block":"text"},{"step_id":13143440,"position":2,"block":"choice"}]},{"lesson_id":2829520,"lesson_title":"Как устроен курс","section_title":"Урок 0. Подготовка","course_id":313493,"course_title":"Монтаж рилсов через ИИ: Claude и ChatGPT вместо Premiere Pro","summary":"Снимаешь дубль на телефон и пишешь ИИ обычными словами, что сделать. Он вырезает оговорки, ставит графику, субтитры и музыку. 37 коротких видео, конспекты с фразами для ИИ и задания на твоём ролике. Урок 0 бесплатный, на","tags":["Дизайн и медиа ","Производство и монтаж видео","Бизнес и менеджмент","Маркетинг","SMM-маркетинг","Контент-маркетинг","Личностный рост","Цифровая грамотность","Навыки работы с ИИ"],"is_paid":true,"steps":[{"step_id":13142205,"position":1,"block":"text"},{"step_id":13142206,"position":2,"block":"video"},{"step_id":13142207,"position":3,"block":"text"},{"step_id":13142208,"position":4,"block":"choice"}]},{"lesson_id":2829186,"lesson_title":"День 1. Что я хочу изменить","section_title":"Что хочется изменить","course_id":313481,"course_title":"Новая работа за 30 дней","summary":"Пошаговый практикум Kinnect Academy для тех, кто ищет первую работу, меняет работодателя или профессию. За 30 дней вы подготовите резюме, план поиска, отклики и ответы на собеседовании вместе с виртуальным наставником Ми","tags":["Личностный рост","Карьерный рост ","Поиск работы: резюме и собеседования"],"is_paid":true,"steps":[{"step_id":13137558,"position":1,"block":"text"},{"step_id":13137679,"position":2,"block":"choice"}]},{"lesson_id":2828774,"lesson_title":"01. Я больше не думаю о еде весь день","section_title":"Старт: меньше думать о еде","course_id":313460,"course_title":"Вафельный старт: меньше готовить, больше жить","summary":"10 дней к удобному питанию: 10 коротких уроков, 15 авторских рецептов, готовое меню, практические задания и рабочие листы. Научитесь планировать закупки, готовить нужное количество порций и собирать вкусное питание без е","tags":["Досуг","Еда и напитки"],"is_paid":true,"steps":[{"step_id":13134555,"position":1,"block":"text"},{"step_id":13134575,"position":2,"block":"text"},{"step_id":13134576,"position":3,"block":"choice"}]},{"lesson_id":2828605,"lesson_title":"Первая выборка · как читать таблицу заказов","section_title":"От строки заказа к отчёту · SELECT и фильтрация","course_id":313448,"course_title":"SQL на реальных бизнес-задачах. От начинающего до специалиста","summary":"Освойте SQL на 100 практических задачах из мира интернет-магазинов и складской логистики. От простых выборок до сложных запросов, оконных функций и аналитических отчётов. Автоматическая проверка, подсказки, разборы решен","tags":["Информационные технологии","Языки программирования","SQL"],"is_paid":true,"steps":[{"step_id":13133712,"position":1,"block":"text"},{"step_id":13133850,"position":2,"block":"sql"},{"step_id":13133868,"position":3,"block":"sql"}]},{"lesson_id":2828398,"lesson_title":"Практикум: рисуем ER-диаграмму проекта","section_title":"Проектирование баз данных и ER-диаграммы","course_id":313426,"course_title":"SQL и базы данных: от проектирования до сложных запросов","summary":"Спроектируйте с нуля базу данных интернет-магазина и отработайте 60+ реальных SQL-запросов с мгновенной автопроверкой в браузере. Понятные текстовые конспекты, схемы и сквозной бизнес-кейс — без воды и установки сложных ","tags":["Информационные технологии","Языки программирования","SQL","Введение в программирование","Базы данных"],"is_paid":true,"steps":[{"step_id":13132261,"position":1,"block":"text"},{"step_id":13132285,"position":2,"block":"sql"}]}];</script>
+<script>
+'use strict';
+
+/* ------------------------------------------------------------------
+   Лента демо-уроков Stepik.
+
+   Единица ленты — УРОК, а не шаг. Шаг из середины («шаг 6 из 10») не
+   читается: он ссылается на то, что объяснили в шагах 1-5. Поэтому урок
+   едет целиком и с первого шага, включая текстовые и видео — они и есть
+   недостающий контекст. Перейти к следующему уроку можно в любой момент,
+   досматривать до конца никто не обязан.
+
+   Шаг показывается НАСТОЯЩИМ интерфейсом Stepik в iframe, поэтому и
+   проверка ответа настоящая. Своего проверятора здесь нет.
+   Всё состояние — в localStorage, сервера нет.
+   ------------------------------------------------------------------ */
+
+var LS = 'stepik-feed-proto-v2';
+var LESSONS = [];
+var state = {weights:{}, seen:{}, blocked:{}, size:null, events:[]};
+var activeIdx = -1;
+
+var SIZES = {
+  phone: {w:420, h:720, label:'телефон', cropl:12},
+  /* 760, а не больше: с ~800px Stepik разворачивает в уроке тёмную
+     боковую панель с оглавлением курса, и она лезет в карточку. */
+  wide:  {w:760, h:620, label:'широкий', cropl:12}
+};
+
+function load(){
+  try{ var s = JSON.parse(localStorage.getItem(LS)||'{}');
+       if(s && s.weights) state = s; }catch(e){}
+  if(!state.blocked) state.blocked = {};
+  if(!state.seen) state.seen = {};
+  // Первый запуск: формат по окну, а не наугад. Ноутбук получает широкий,
+  // телефон — телефонный; дальше решает выбор человека, он и сохраняется.
+  if(!state.size)
+    state.size = (window.innerWidth >= 1040) ? 'wide' : 'phone';
+}
+function save(){ try{ localStorage.setItem(LS, JSON.stringify(state)); }catch(e){} }
+
+function applySize(){
+  var z = SIZES[state.size] || SIZES.phone;
+  document.documentElement.style.setProperty('--cardw', z.w + 'px');
+  document.documentElement.style.setProperty('--cardh', z.h + 'px');
+  document.documentElement.style.setProperty('--cropl', z.cropl + 'px');
+  var b = document.getElementById('sizeBtn');
+  if(b) b.textContent = 'формат: ' + z.label;
+}
+
+/* ---------- модель интересов -------------------------------------
+   Вес на тег. Кнопки дают явный сигнал, а молчаливый считается по ДОЛЕ
+   пройденного урока: досмотрел — плюс, ушёл на втором шаге — минус.
+   Это честнее таймеров: время на карточке мерит, сколько человек тупил,
+   а доля урока — сколько он реально прошёл.                          */
+var BUMP = {
+  pick:      1.6,   // выбрал на старте
+  like:      1.0,   // «интересно»
+  dislike:  -1.4,   // «не моё»
+  blockcourse: -0.6 // «скрыть курс» — по теме бьём слабо, см. blockCourse
+};
+
+function applyBump(lesson, d, kind){
+  if(!d || !lesson) return;
+  (lesson.tags || []).forEach(function(t){
+    state.weights[t] = (state.weights[t]||0) + d;
+  });
+  state.events.push({lesson:lesson.lesson_id, kind:kind,
+                     d:Math.round(d*100)/100, at:Date.now()});
+  save(); drawDbg();
+}
+function bump(lesson, kind){ applyBump(lesson, BUMP[kind]||0, kind); }
+
+/* Доля пройденного урока -> вес. Меньше 30% — минус, дальше плюс.
+   Потолок около +1.05, то есть примерно как явное «интересно». */
+function bumpProgress(lesson, frac){
+  applyBump(lesson, (frac - 0.3) * 1.5, 'progress:' + frac.toFixed(2));
+}
+
+/* «Скрыть курс» — это НЕ «не моя тема». Человек может темой интересоваться,
+   но не хотеть именно этот курс. Поэтому курс выключается целиком и
+   насовсем, а вес темы получает лишь лёгкий минус — иначе один неудачный
+   курс унёс бы из ленты всю тему. */
+function blockCourse(lesson){
+  state.blocked[lesson.course_id] = lesson.course_title || 1;
+  bump(lesson, 'blockcourse');
+  var slides = [].slice.call(document.querySelectorAll('.slide'));
+  slides.forEach(function(sl, i){
+    if(i > activeIdx && sl._lesson &&
+       sl._lesson.course_id === lesson.course_id){
+      unmount(sl); sl.remove();
+    }
+  });
+  scrollNext();
+}
+
+function score(lesson){
+  var s = 0, tags = lesson.tags || [];
+  tags.forEach(function(t){ s += (state.weights[t]||0); });
+  if(tags.length) s /= Math.sqrt(tags.length);
+  return s;
+}
+
+/* Следующий урок: обычно лучший по весам, но каждый пятый раз — случайный
+   из непоказанных. Без этого лента схлопывается в одну тему, и подстройку
+   нельзя отличить от застревания. */
+function nextLesson(){
+  var avail = LESSONS.filter(function(l){ return !state.blocked[l.course_id]; });
+  if(!avail.length) return null;          // скрыли всё — говорим об этом
+  var pool = avail.filter(function(l){ return !state.seen[l.lesson_id]; });
+  if(!pool.length){ state.seen = {}; pool = avail.slice(); }
+  var explore = Math.random() < 0.2, pick;
+  if(explore){
+    pick = pool[Math.floor(Math.random()*pool.length)];
+  }else{
+    var best = -Infinity;
+    pool.forEach(function(l){
+      var s = score(l) + Math.random()*0.25;
+      if(s > best){ best = s; pick = l; }
+    });
+  }
+  state.seen[pick.lesson_id] = 1; save();
+  return {lesson:pick, explore:explore};
+}
+
+/* ---------- отрисовка ------------------------------------------- */
+function why(lesson, explore){
+  if(explore) return 'показано для разнообразия — лента пробует новую тему';
+  var tags = (lesson.tags || []).slice().sort(function(a,b){
+    return (state.weights[b]||0)-(state.weights[a]||0); });
+  var top = tags.filter(function(t){ return (state.weights[t]||0) > 0.01; })
+                .slice(0,2);
+  if(!top.length)
+    return 'темы: ' + (tags.slice(0,2).join(', ') || 'без тегов');
+  return 'потому что вам заходит: ' + top.join(', ');
+}
+
+function rb(cls, icon, label){
+  return '<div class="rb"><button class="' + cls + '">' + icon +
+         '</button><span class="lbl">' + label + '</span></div>';
+}
+
+function stepUrl(lesson, i){
+  return 'https://stepik.org/lesson/' + lesson.lesson_id +
+         '/step/' + lesson.steps[i].position;
+}
+
+function makeSlide(lesson, explore){
+  var sl = document.createElement('div');
+  sl.className = 'slide';
+  sl._lesson = lesson; sl._i = 0; sl._maxI = 0;
+  sl.innerHTML =
+    '<div class="col">' +
+      '<div class="card">' +
+        '<div class="head">' +
+          '<div class="meta"><div class="t"></div><div class="sub"></div></div>' +
+          '<div class="kind"><span class="k1"></span><span class="k2"></span></div>' +
+        '</div>' +
+        '<div class="bar"></div>' +
+        '<div class="frameWrap"><div class="ph">урок загрузится, когда дойдёт очередь</div></div>' +
+        '<div class="why"></div>' +
+      '</div>' +
+      '<div class="stepbar">' +
+        '<button class="btn back" title="предыдущий шаг">&#8592;</button>' +
+        '<button class="btn fwd"></button>' +
+      '</div>' +
+      '<button class="btn nextLesson">Следующий урок &#8595;</button>' +
+    '</div>' +
+    '<div class="rail">' +
+      rb('good',  '&#10084;', 'интересно') +
+      rb('bad',   '&#10006;', 'не моё') +
+      rb('block', '&#8416;',  'скрыть курс') +
+      rb('open',  '&#8599;',  'на Stepik') +
+    '</div>';
+
+  sl.querySelector('.t').textContent = lesson.course_title || 'Курс';
+  sl.querySelector('.sub').textContent =
+    [lesson.section_title, lesson.lesson_title].filter(Boolean).join(' \u00b7 ');
+  sl.querySelector('.why').textContent = why(lesson, explore);
+
+  var rail = sl.querySelectorAll('.rail button');
+  rail[0].onclick = function(){ bump(lesson,'like');    scrollNext(); };
+  rail[1].onclick = function(){ bump(lesson,'dislike'); scrollNext(); };
+  rail[2].onclick = function(){ blockCourse(lesson); };
+  rail[3].onclick = function(){
+    window.open(stepUrl(lesson, sl._i), '_blank', 'noopener');
+  };
+  sl.querySelector('.back').onclick = function(){ goStep(sl, sl._i - 1); };
+  sl.querySelector('.fwd').onclick  = function(){ goStep(sl, sl._i + 1); };
+  sl.querySelector('.nextLesson').onclick = function(){ scrollNext(); };
+
+  paint(sl);
+  return sl;
+}
+
+/* Перерисовка шапки, полосы и кнопок под текущий шаг урока. */
+function paint(sl){
+  var l = sl._lesson, n = l.steps.length, i = sl._i;
+  sl.querySelector('.k1').textContent = l.steps[i].block;
+  sl.querySelector('.k2').textContent = 'шаг ' + (i+1) + ' / ' + n;
+
+  var bar = sl.querySelector('.bar'), html = '';
+  for(var k=0;k<n;k++)
+    html += '<i class="' + (k < i ? 'done' : (k === i ? 'now' : '')) + '"></i>';
+  bar.innerHTML = html;
+
+  sl.querySelector('.back').disabled = (i === 0);
+  var fwd = sl.querySelector('.fwd'), last = (i === n - 1);
+  fwd.disabled = last;
+  fwd.textContent = last ? 'Урок пройден' : 'Следующий шаг \u2192';
+  // На последнем шаге главной кнопкой становится переход к следующему уроку.
+  sl.querySelector('.nextLesson').classList.toggle('primary', last);
+}
+
+function goStep(sl, i){
+  var n = sl._lesson.steps.length;
+  if(i < 0 || i >= n) return;
+  sl._i = i;
+  if(i > sl._maxI) sl._maxI = i;
+  paint(sl);
+  var fr = sl.querySelector('iframe');
+  if(fr) fr.src = stepUrl(sl._lesson, i);
+  else mount(sl);
+}
+
+function mount(sl){
+  if(sl._mounted) return;
+  sl._mounted = true;
+  var wrap = sl.querySelector('.frameWrap');
+  var fr = document.createElement('iframe');
+  fr.src = stepUrl(sl._lesson, sl._i);
+  fr.loading = 'eager';
+  fr.setAttribute('allow','clipboard-write');
+  wrap.appendChild(fr);
+}
+function unmount(sl){
+  if(!sl._mounted) return;
+  var fr = sl.querySelector('iframe');
+  if(fr) fr.remove();
+  sl._mounted = false;
+}
+
+function grow(n){
+  var feed = document.getElementById('feed');
+  for(var i=0;i<n;i++){
+    var nx = nextLesson();
+    if(!nx){ addEndSlide(feed); return; }
+    feed.appendChild(makeSlide(nx.lesson, nx.explore));
+  }
+}
+
+function addEndSlide(feed){
+  if(document.getElementById('endSlide')) return;
+  var sl = document.createElement('div');
+  sl.className = 'slide'; sl.id = 'endSlide';
+  sl.innerHTML = '<div class="card" style="display:flex;align-items:center;' +
+    'justify-content:center;text-align:center;padding:32px">' +
+    '<div><div style="font-weight:650;margin-bottom:8px">' +
+    'Лента кончилась</div><div style="color:#7b8494;font-size:13px">' +
+    'Вы скрыли все курсы. Верните их кнопкой в панели весов.</div></div></div>';
+  feed.appendChild(sl);
+}
+
+function scrollNext(){
+  var slides = document.querySelectorAll('.slide');
+  if(activeIdx + 1 >= slides.length) grow(2);
+  slides = document.querySelectorAll('.slide');
+  var t = slides[Math.min(activeIdx+1, slides.length-1)];
+  if(t) t.scrollIntoView({behavior:'smooth'});
+}
+
+/* ---------- какая карточка активна ------------------------------- */
+function onActive(idx){
+  var slides = document.querySelectorAll('.slide');
+  if(activeIdx === idx) return;
+
+  // Уходим с урока: засчитываем ДОЛЮ пройденного, а не проведённое время.
+  var prev = slides[activeIdx];
+  if(activeIdx >= 0 && prev && prev._lesson){
+    var n = prev._lesson.steps.length;
+    bumpProgress(prev._lesson, n ? (prev._maxI + 1) / n : 0);
+  }
+
+  activeIdx = idx;
+  for(var i=0;i<slides.length;i++){
+    if(Math.abs(i-idx) <= 1) mount(slides[i]); else unmount(slides[i]);
+  }
+  if(idx >= slides.length - 2) grow(2);
+}
+
+/* ---------- панель весов ----------------------------------------- */
+function blockedLine(){
+  var n = Object.keys(state.blocked || {}).length;
+  if(!n) return '';
+  return '<div style="margin:0 0 8px;color:#7b8494">скрыто курсов: ' + n +
+    ' <a href="#" id="unblock" style="color:#7fb97d">вернуть все</a></div>';
+}
+document.addEventListener('click', function(e){
+  if(e.target && e.target.id === 'unblock'){
+    e.preventDefault();
+    state.blocked = {}; save(); drawDbg();
+    var es = document.getElementById('endSlide');
+    if(es) es.remove();
+    grow(2); scrollNext();
+  }
+});
+
+function drawDbg(){
+  var body = document.getElementById('dbgBody');
+  if(!body) return;
+  var ws = Object.keys(state.weights).map(function(k){
+    return [k, state.weights[k]]; });
+  ws.sort(function(a,b){ return b[1]-a[1]; });
+  ws = ws.slice(0,9);
+  if(!ws.length){ body.innerHTML = blockedLine() +
+    '<div style="color:#5e6675">пока ничего — посмотрите пару уроков</div>';
+    return; }
+  var max = Math.max.apply(null, ws.map(function(x){ return Math.abs(x[1]); }))||1;
+  body.innerHTML = blockedLine() + ws.map(function(x){
+    var pct = Math.max(0, x[1])/max*100;
+    return '<div class="w"><span class="n">'+esc(x[0])+'</span>'+
+           '<span class="bar2"><i style="width:'+pct.toFixed(0)+'%"></i></span>'+
+           '<span style="width:34px;text-align:right;color:#7b8494">'+
+           x[1].toFixed(1)+'</span></div>';
+  }).join('');
+}
+function esc(s){ return String(s).replace(/[&<>]/g, function(c){
+  return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]; }); }
+
+/* ---------- старт ------------------------------------------------- */
+function topTags(n){
+  var c = {};
+  LESSONS.forEach(function(l){ (l.tags||[]).forEach(function(t){
+    c[t] = (c[t]||0)+1; }); });
+  return Object.keys(c).sort(function(a,b){ return c[b]-c[a]; }).slice(0,n);
+}
+
+function boot(){
+  load(); applySize();
+  var chips = document.getElementById('chips');
+  topTags(14).forEach(function(t){
+    var b = document.createElement('button');
+    b.className = 'chip'; b.textContent = t;
+    b.setAttribute('aria-pressed','false');
+    b.onclick = function(){
+      b.setAttribute('aria-pressed',
+        b.getAttribute('aria-pressed') === 'true' ? 'false' : 'true');
+    };
+    chips.appendChild(b);
+  });
+
+  function begin(){
+    [].forEach.call(document.querySelectorAll('.chip[aria-pressed="true"]'),
+      function(b){ state.weights[b.textContent] =
+        (state.weights[b.textContent]||0) + BUMP.pick; });
+    save(); drawDbg();
+    document.getElementById('onboard').style.display = 'none';
+    grow(3);
+    var io = new IntersectionObserver(function(es){
+      es.forEach(function(e){
+        if(e.isIntersecting && e.intersectionRatio > 0.6){
+          var slides = [].slice.call(document.querySelectorAll('.slide'));
+          onActive(slides.indexOf(e.target));
+        }
+      });
+    }, {root:document.getElementById('feed'), threshold:[0.6]});
+    new MutationObserver(function(){
+      [].forEach.call(document.querySelectorAll('.slide'), function(s){
+        if(!s._obs){ s._obs = true; io.observe(s); } });
+    }).observe(document.getElementById('feed'), {childList:true});
+    [].forEach.call(document.querySelectorAll('.slide'), function(s){
+      s._obs = true; io.observe(s); });
+  }
+  document.getElementById('start').onclick = begin;
+  document.getElementById('skipPick').onclick = begin;
+
+  var lg = document.getElementById('login');
+  if(localStorage.getItem(LS+'-loginhid')) lg.style.display='none';
+  document.getElementById('loginX').onclick = function(){
+    lg.style.display='none';
+    try{ localStorage.setItem(LS+'-loginhid','1'); }catch(e){}
+  };
+
+  document.getElementById('sizeBtn').onclick = function(){
+    state.size = (state.size === 'phone') ? 'wide' : 'phone';
+    save(); applySize();
+    var sl = document.querySelectorAll('.slide')[activeIdx];
+    if(sl) sl.scrollIntoView();
+  };
+  document.getElementById('dbgBtn').onclick = function(){
+    document.getElementById('dbg').classList.toggle('on');
+    drawDbg();
+  };
+
+  document.addEventListener('keydown', function(e){
+    var sl = document.querySelectorAll('.slide')[activeIdx];
+    if(e.key === 'ArrowRight' && sl){ e.preventDefault(); goStep(sl, sl._i+1); }
+    if(e.key === 'ArrowLeft'  && sl){ e.preventDefault(); goStep(sl, sl._i-1); }
+    if(e.key === 'ArrowDown' || e.key === 'PageDown'){
+      e.preventDefault(); scrollNext(); }
+  });
+}
+
+function start(rows){
+  LESSONS = rows.filter(function(l){ return l.steps && l.steps.length; });
+  boot();
+}
+
+/* Данные либо вшиты в файл (сборка build_single.py), либо лежат рядом. */
+if (window.LESSONS_INLINE) { start(window.LESSONS_INLINE); } else {
+fetch('lessons.json').then(function(r){ return r.json(); }).then(start).catch(function(){
+  document.getElementById('onboard').innerHTML =
+    '<div class="box"><h1>Нет lessons.json</h1>' +
+    '<p>Соберите его: <code>python3 collect3.py</code></p>' +
+    '<p>Или откройте однофайловую сборку <code>feed.html</code>.</p></div>';
+});
+}
+</script>
+</body>
+</html>
