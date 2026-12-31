@@ -30,7 +30,8 @@
     --warn:#ffce6e;      /* base-warning-1  */
     --hdr:#222;          /* шапка на stepik.org ровно такая */
     --hdrh:50px;         /* и такой высоты */
-    --ftrh:38px;
+    --ftrh:0px;          /* подвала больше нет; переменная осталась,
+                            чтобы не переписывать расчёты высот ниже */
     --rad:4px;           /* радиус кнопок на stepik.org */
 
     /* Внутри iframe Stepik отдаёт ДЕСКТОПНУЮ раскладку урока: тёмная
@@ -57,12 +58,19 @@
   }
   a{color:var(--blue)}
 
-  /* ---------- шапка Stepik ---------- */
+  /* ---------- шапка Stepik ----------
+     Накладкой, а не строкой разметки: на телефоне шапка с подвалом
+     съедали до 88px высоты, и на невысоких экранах карточка переставала
+     помещаться. Высоту контейнера ленты накладка не меняет — это важно,
+     потому что лента со scroll-snap при смене высоты пересчитывает точку
+     привязки и прыгает. Прячется сдвигом, а не display: иначе прыжок. */
   .shdr{
-    flex:0 0 auto; height:var(--hdrh); background:var(--hdr); color:#bbb;
+    position:fixed; top:0; left:0; right:0; z-index:60;
+    height:var(--hdrh); background:var(--hdr); color:#bbb;
     display:flex; align-items:center; gap:14px; padding:0 16px;
-    font-size:14px;
+    font-size:14px; transition:transform .18s ease;
   }
+  .shdr.away{transform:translateY(-100%)}
   .shdr__logo{display:flex; align-items:center; flex:0 0 auto}
   .shdr__logo svg{height:26px; width:auto; display:block}
   .shdr__badge{
@@ -82,21 +90,25 @@
   }
   .shdr__x:hover{color:#bbb}
 
-  /* ---------- подвал Stepik ---------- */
-  .sftr{
-    flex:0 0 auto; height:var(--ftrh); background:var(--bg);
-    border-top:1px solid var(--line); color:var(--ink2); font-size:13px;
-    display:flex; align-items:center; gap:16px; padding:0 16px;
-    overflow:hidden; white-space:nowrap;
+  /* ---------- переключатели прототипа ----------
+     Жили в подвале. Подвал убран целиком, а на телефоне он их и так
+     прятал медиазапросом — то есть на телефоне ни сменить формат, ни
+     посмотреть веса было нельзя. Теперь они в шапке и есть везде. */
+  .shdr__dev{margin-left:auto; display:flex; gap:10px; align-items:center;
+             flex:0 0 auto}
+  .shdr__dev button{
+    background:none; border:0; color:#8d8d8d; cursor:pointer;
+    font:inherit; font-size:13px; padding:4px 2px; white-space:nowrap;
   }
-  .sftr a{color:var(--ink2); text-decoration:none}
-  .sftr a:hover{color:var(--ink); text-decoration:underline}
-  .sftr__dev{margin-left:auto; display:flex; gap:10px; align-items:center}
-  .sftr__dev button{
-    background:none; border:0; color:var(--ink3); cursor:pointer;
-    font:inherit; font-size:13px; padding:4px 2px;
-  }
-  .sftr__dev button:hover{color:var(--ink); text-decoration:underline}
+  .shdr__dev button:hover{color:#ddd; text-decoration:underline}
+  .shdr__dev i{font-style:normal}
+
+  /* Правовые ссылки переехали на экран выбора интересов: там для них
+     есть место, а в ленте они занимали строку поверх урока. */
+  .legal{margin-top:22px; font-size:12px; color:var(--ink3);
+         display:flex; flex-wrap:wrap; gap:12px}
+  .legal a{color:var(--ink3); text-decoration:none}
+  .legal a:hover{color:var(--ink2); text-decoration:underline}
 
   /* ---------- лента ---------- */
   #feed{
@@ -107,6 +119,13 @@
   .slide{
     height:100%; scroll-snap-align:center; scroll-snap-stop:always;
     display:flex; align-items:center; justify-content:center; gap:18px;
+    /* Место под шапку-накладку резервирует сам слайд. Иначе на невысоком
+       экране — а это любой телефон в альбомной ориентации — содержимое
+       центрируется по всей высоте и заезжает под шапку: на 740×380 верх
+       карточки оказывался на 27-м пикселе при шапке до 50-го.
+       padding, а не отступ контейнера: высота слайда обязана остаться
+       ровно 100%, иначе разъедутся точки привязки прокрутки. */
+    padding-top:var(--hdrh);
   }
   .col{
     display:flex; flex-direction:column; gap:8px; align-items:stretch;
@@ -117,6 +136,9 @@
     width:100%; height:var(--cardh);
     /* высота окна минус шапка, подвал и две кнопки под карточкой */
     max-height:calc(100vh - var(--hdrh) - var(--ftrh) - 130px);
+    /* dvh считает высоту БЕЗ адресной строки браузера, 100vh — с ней.
+       Отсюда и бралось «на некоторых разрешениях контент обрезан». */
+    max-height:calc(100dvh - var(--hdrh) - var(--ftrh) - 130px);
     background:var(--card); color:var(--ink);
     border:1px solid var(--line); border-radius:var(--rad);
     overflow:hidden; position:relative;
@@ -253,15 +275,15 @@
        Селектор с .shdr — базовое правило ниже по файлу и иначе перебивает. */
     .shdr .shdr__notewrap{display:none}
   }
-  @media (max-width:700px){
-    /* В подвале на телефоне помещается только копирайт и одна ссылка. */
-    .sftr a:nth-of-type(n+2){display:none}
-    .sftr{gap:12px; font-size:12px}
-    .sftr__dev button{font-size:12px}
-  }
   @media (max-width:560px){
-    /* Переключатели прототипа в строку подвала уже не влезают. */
-    .sftr__dev{display:none}
+    /* В шапке телефона остаются логотип, название и переключатели.
+       Подписи кнопок укорачиваются до изменяемой части: с полными
+       «веса интересов» уезжало за край. */
+    .shdr{gap:8px; padding:0 10px}
+    .shdr__dev{gap:8px}
+    .shdr__dev button{font-size:12px}
+    .shdr__dev .k{display:none}
+    .shdr__badge{overflow:hidden; text-overflow:ellipsis; min-width:0}
   }
   @media (max-width:620px){
     .slide{flex-direction:column; gap:10px; justify-content:center}
@@ -271,6 +293,7 @@
     .rail button{width:44px; height:44px; font-size:17px}
     .rail .lbl{font-size:10px}
     .card{max-height:calc(100vh - var(--hdrh) - var(--ftrh) - 230px)}
+    .card{max-height:calc(100dvh - var(--hdrh) - var(--ftrh) - 230px)}
     #onboard h1{font-size:23px}
   }
   .shdr__notewrap{display:flex; align-items:center; gap:4px; min-width:0}
@@ -281,11 +304,16 @@
 <header class="shdr">
   <a class="shdr__logo" href="https://stepik.org/catalog" target="_blank"
      rel="noopener" title="Stepik"><svg aria-label="Stepik" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" x="0px" y="0px" viewBox="0 0 400 102" style="enable-background:new 0 0 400 102;" xml:space="preserve"> <g> <g> <path fill="#ffffff" d="M338.3,75.6c-2,0-3.7-1.7-3.7-3.7V26.4c0-2,1.6-3.7,3.7-3.7c2,0,3.7,1.6,3.7,3.7v45.5 C342,73.9,340.3,75.6,338.3,75.6z"/> <path fill="#ffffff" d="M212.4,65.1c-1.5-1.2-3.6-1-4.9,0.5c-3.3,4.1-11.5,3.1-13.6,2.2c-3.1-1.2-4.6-3.8-4.6-7.6V35.3h16.3 c2,0,3.7-1.6,3.7-3.7c0-2-1.6-3.7-3.7-3.7h-16.3V9.3c0-1.9-1.5-3.5-3.5-3.5c-1.9,0-3.4,1.5-3.4,3.5v50.9c0,6.6,3.2,11.7,8.9,14 c1.8,0.7,4.6,1.3,7.7,1.3c4.9,0,10.5-1.4,13.9-5.6C214.1,68.4,213.9,66.3,212.4,65.1z"/> <path fill="#ffffff" d="M155.8,75.8c-1.1,0-2.3-0.1-3.4-0.2c-12-1.5-19.2-7.1-19.2-14.8c0-2,1.6-3.7,3.7-3.7c2,0,3.7,1.7,3.7,3.7 c0,3.6,5,6.5,12.8,7.5c7.8,1,13.3-2.9,14.1-5.9c0.5-1.8,0.3-3.4-0.5-4.7c-0.9-1.4-2.4-2.3-4.7-2.8c-15.7-2.8-26.1-5.4-27.6-15.3 c-0.5-3.6,0.5-7.2,2.9-10c3.4-4,9.3-6.3,16.2-6.3c12.6,0,20.8,5.6,20.8,14.4c0,2-1.7,3.7-3.7,3.7c-2,0-3.7-1.7-3.7-3.7 c0-5.2-7.2-7-13.4-7c-4.6,0-8.6,1.4-10.6,3.7c-1,1.2-1.5,2.6-1.2,4.1c0.6,3.7,3.9,6,21.7,9.1l0.1,0c5.4,1.1,8.2,4,9.5,6.1 c1.9,3,2.4,6.7,1.4,10.5C172.9,70.3,165.7,75.8,155.8,75.8z"/> <path fill="#ffffff" d="M240.6,75.8c-14.5,0-26.3-11.8-26.3-26.2c0-14.5,11.8-26.2,26.3-26.2c13.2,0,24.5,9.9,26.1,23 c0.2,1.7-0.7,3.1-1.3,3.8c-0.9,1-2.1,1.6-3.3,1.6h-40.3c1,9.4,9.1,16.8,18.8,16.8c6.5,0,13.1-3.4,15.9-8.1c1-1.8,3.3-2.3,5-1.3 s2.4,3.3,1.3,5C258.8,71,249.8,75.8,240.6,75.8z M222.4,44.3h36.4c-2.3-7.9-9.7-13.6-18.2-13.6C232,30.7,224.7,36.4,222.4,44.3z" /> <path fill="#ffffff" d="M299.9,23.3c-7.4,0-14.1,3.1-18.9,8v-4.4c0-2-1.7-3.7-3.7-3.7c-2,0-3.7,1.6-3.7,3.7V90c0,2,1.6,3.7,3.7,3.7 c2,0,3.7-1.7,3.7-3.7V67.7c4.8,5,11.5,8,18.9,8c14.5,0,26.2-11.8,26.2-26.2C326.1,35.1,314.4,23.3,299.9,23.3z M299.9,68.4 c-10.4,0-18.9-8.5-18.9-18.9c0-10.4,8.5-18.9,18.9-18.9c10.4,0,18.9,8.5,18.9,18.9C318.8,59.9,310.3,68.4,299.9,68.4z"/> <path fill="#ffffff" d="M390.8,75.4c-3.6,0-7.2-1.6-10.5-4.7c-2.5-2.4-18.5-18.5-19.1-19.2c-0.7-0.7-1.1-1.6-1.1-2.6 c0-1,0.4-1.9,1.1-2.6l22-21.5c1.5-1.4,3.8-1.4,5.2,0.1c1.4,1.4,1.4,3.8-0.1,5.2L369,48.9c4.7,4.8,14.5,14.6,16.3,16.4 c2,1.9,3.9,2.8,5.7,2.7c0.5,0,1.7,0,2.7,0c2,0,3.7,1.7,3.7,3.7s-1.7,3.6-3.7,3.7c-1,0-2,0-2.5,0C391.1,75.4,390.9,75.4,390.8,75.4 z"/> <path fill="#ffffff" d="M355.2,75.5c-2,0-3.7-1.6-3.7-3.7V9.2c0-2,1.7-3.7,3.7-3.7c2,0,3.7,1.6,3.7,3.7v62.6 C358.9,73.9,357.2,75.5,355.2,75.5z"/> <path fill="#ffffff" d="M338.4,15.2c2.6,0,4.7-2.1,4.7-4.7c0-2.6-2.1-4.7-4.7-4.7c-2.6,0-4.7,2.1-4.7,4.7 C333.7,13.1,335.8,15.2,338.4,15.2z"/> </g> <g> <path fill="#FFFFFF" d="M92.8,27.3L76.4,10.8C70,4.5,61.6,1,52.6,1s-17.4,3.5-23.7,9.8L12.5,27.3C6.1,33.6,2.6,42,2.6,51 s3.5,17.4,9.8,23.7l16.4,16.4c6.3,6.3,14.8,9.8,23.7,9.8c8.7,0,17-3.3,23.3-9.4l0,0l0,0l16.8-16.8c6.3-6.3,9.8-14.8,9.8-23.7 C102.6,42,99.2,33.6,92.8,27.3z"/> <path fill="#222222" d="M64.7,79.9c-3.1,3-7.4,4.9-12,4.9c-4.8,0-9.1-1.9-12.3-5.1l8.1-8.1c1.1,1.1,2.5,1.7,4.2,1.7 c1.6,0,3.1-0.7,4.2-1.7l16.4-16.4c1.1-1.1,1.7-2.5,1.7-4.2c0-1.6-0.7-3.1-1.7-4.2c-1.1-1.1-2.5-1.7-4.2-1.7s-3.1,0.7-4.2,1.7 L48.5,63.3c-3.1,3.1-7.5,5.1-12.3,5.1c-4.8,0-9.1-2-12.3-5.1c-3.1-3.1-5.1-7.5-5.1-12.3c0-4.8,1.9-9.1,5.1-12.3l16.4-16.4 c3.1-3.1,7.5-5.1,12.3-5.1s9.1,1.9,12.3,5.1l-8.1,8.1c-1.1-1.1-2.5-1.7-4.2-1.7s-3.1,0.7-4.2,1.7L32,46.8 c-1.1,1.1-1.7,2.5-1.7,4.2c0,1.6,0.7,3.1,1.7,4.2c1.1,1.1,2.5,1.7,4.2,1.7c1.6,0,3.1-0.7,4.2-1.7l16.4-16.4 c3.1-3.1,7.5-5.1,12.3-5.1s9.1,1.9,12.3,5.1c3.1,3.1,5.1,7.5,5.1,12.3c0,4.8-1.9,9.1-5.1,12.3L64.7,79.9z"/> </g> </g> </svg></a>
-  <span class="shdr__badge">тестовый режим</span>
+  <span class="shdr__badge">Лента демо-уроков</span>
   <span class="shdr__notewrap" id="login">
-    <span class="shdr__note"><b>Лента демо-уроков</b> — эксперимент, а не
+    <span class="shdr__note"><b>Тестовый режим:</b> эксперимент, а не
       раздел Stepik. Без входа шаг виден, но ответ не принимается.</span>
     <button class="shdr__x" id="loginX" title="скрыть">&#10005;</button>
+  </span>
+  <span class="shdr__dev">
+    <button id="sizeBtn"><i class="k">формат: </i><i
+      id="sizeVal">телефон</i></button>
+    <button id="dbgBtn">веса<i class="k"> интересов</i></button>
   </span>
 </header>
 
@@ -293,26 +321,24 @@
   <h1>Лента демо-уроков</h1>
   <p>Выберите, что вам интересно — лента подстроится. Можно пропустить:
      тогда она разберётся по тому, что вы смотрите и решаете.</p>
+  <p><b>Тестовый режим:</b> это эксперимент, а не раздел Stepik. Шаги
+     настоящие и проверяются по-настоящему, но без входа в Stepik ответ
+     не принимается.</p>
   <div class="chips" id="chips"></div>
   <button class="go" id="start">Показать ленту</button>
   <button class="skip" id="skipPick">Пропустить</button>
+  <div class="legal">
+    <span>&copy; 2013 &mdash; 2026. Stepik</span>
+    <a href="https://welcome.stepik.org/ru/terms" target="_blank"
+       rel="noopener">Пользовательское соглашение</a>
+    <a href="https://welcome.stepik.org/ru/privacy" target="_blank"
+       rel="noopener">Политика конфиденциальности</a>
+    <a href="https://help.stepik.org/article/81097" target="_blank"
+       rel="noopener">Сведения об организации</a>
+  </div>
 </div></div>
 
 <div id="feed"></div>
-
-<footer class="sftr">
-  <span>&copy; 2013 &mdash; 2026. Stepik</span>
-  <a href="https://welcome.stepik.org/ru/terms" target="_blank"
-     rel="noopener">Пользовательское соглашение</a>
-  <a href="https://welcome.stepik.org/ru/privacy" target="_blank"
-     rel="noopener">Политика конфиденциальности</a>
-  <a href="https://help.stepik.org/article/81097" target="_blank"
-     rel="noopener">Сведения об организации</a>
-  <span class="sftr__dev">
-    <button id="sizeBtn">формат: телефон</button>
-    <button id="dbgBtn">веса интересов</button>
-  </span>
-</footer>
 
 <div id="dbg"><h3>ЧТО ЛЕНТА ПРО ВАС ДУМАЕТ</h3><div id="dbgBody"></div></div>
 
@@ -366,8 +392,10 @@ function applySize(){
   document.documentElement.style.setProperty('--cardw', z.w + 'px');
   document.documentElement.style.setProperty('--cardh', z.h + 'px');
   document.documentElement.style.setProperty('--cropl', z.cropl + 'px');
-  var b = document.getElementById('sizeBtn');
-  if(b) b.textContent = 'формат: ' + z.label;
+  // Пишем только изменяемую часть: приставка «формат: » живёт в разметке
+  // и на узком экране прячется стилями.
+  var b = document.getElementById('sizeVal');
+  if(b) b.textContent = z.label;
 }
 
 /* ---------- модель интересов -------------------------------------
@@ -476,12 +504,48 @@ var FRESHMAX = 0;     // 0 — в выгрузке нет свежести, ве
    притворяются. По доле — всё, что стоит больше чем на TAGMAX пула: порог
    сам подстроится под следующую выгрузку, что бы в неё ни просочилось. */
 var TAGMAX = 0.4;
-var META_TAGS = ['популярные курсы', 'хиты stepik', 'с чего начать',
-                 'в тренде', 'популярное', 'рекомендуем', 'новые курсы'];
 var BLAND = {};
 
+/* Полка каталога — не тема. В выгрузке теги курса и названия подборок
+   лежат в одном списке, и отличить их по смыслу нельзя: «Python» и
+   «Бесплатные курсы по Python» выглядят одинаково. Но полка почти всегда
+   называет себя — витриной, бесплатностью, платформой или эмодзи, —
+   а тема называет предмет. На это и ловим.
+
+   Теряется при этом немного: сигнал «Python» несут настоящие теги, а
+   полка «Курсы по Python» его только дублировала и размывала. */
+var SHELF_PREFIX = ['бесплатн', 'курсы по', 'курсы для', 'топ ',
+                    'популярн', 'лучшие', 'скидк', 'дарите',
+                    'создавайте', 'подборка', 'новые '];
+var SHELF_INSIDE = ['stepik', 'в тренде', 'с чего начать', 'рекомендуем',
+                    'рекомендует', 'легендарн', 'онлайн-курс'];
+// Суррогатные пары вместо флага u: страница написана на ES5.
+var EMOJI = /[\uD83C-\uDBFF][\uDC00-\uDFFF]|[\u2190-\u21FF\u2600-\u27BF\uFE0F]/;
+
+function shelf(t){
+  var low = String(t).toLowerCase(), i;
+  if(EMOJI.test(t)) return true;
+  for(i = 0; i < SHELF_PREFIX.length; i++)
+    if(low.indexOf(SHELF_PREFIX[i]) === 0) return true;
+  for(i = 0; i < SHELF_INSIDE.length; i++)
+    if(low.indexOf(SHELF_INSIDE[i]) >= 0) return true;
+  return false;
+}
+
+/* Темы урока после отсева. Если не осталось ни одной — так и есть:
+   интереса у такого урока нет, он показывается разведкой и выигрывает
+   качеством. Возвращать отсеянное нельзя, хоть и хочется: метку, убранную
+   за широту, носит почти весь пул, и урок, которому её ВЕРНУЛИ, обошёл бы
+   все уроки, у которых её отняли. Таких уроков в выгрузке 30.12.2026
+   восемь из 2567 — цена вопроса меньше, чем перекос. */
 function tagsOf(l){
-  var t = l.tags || [], out = [], i;
+  // Выгрузка с 31.12.2026 отдаёт теги и подборки каталога разными полями.
+  // Темы урока — теги; подборка берётся, только если тегов нет вовсе:
+  // «Бесплатные курсы по биологии» хуже тега «Биология», но лучше, чем
+  // урок совсем без темы. В старой выгрузке поля lists нет — ветка просто
+  // не срабатывает, и всё работает как раньше.
+  var t = l.tags && l.tags.length ? l.tags : (l.lists || []);
+  var out = [], i;
   for(i = 0; i < t.length; i++) if(!BLAND[t[i]]) out.push(t[i]);
   return out;
 }
@@ -832,8 +896,30 @@ function topTags(n){
   return Object.keys(c).sort(function(a,b){ return c[b]-c[a]; }).slice(0,n);
 }
 
+/* Шапка уходит при движении вниз и возвращается при движении вверх или
+   в самом начале ленты. Совсем убрать её нельзя: по ней человек понимает,
+   что это Stepik и что режим тестовый. Но пока он едет вперёд, место
+   нужнее уроку.
+
+   Порог в 8 пикселей — против дрожания: на тачпаде и при инерции
+   приходят события по два-три пикселя в обе стороны, и без порога шапка
+   мигала бы. */
+function watchHeader(){
+  var hdr = document.querySelector('.shdr');
+  var feed = document.getElementById('feed');
+  if(!hdr || !feed) return;
+  var last = feed.scrollTop;
+  feed.addEventListener('scroll', function(){
+    var t = feed.scrollTop, d = t - last;
+    if(Math.abs(d) < 8) return;
+    last = t;
+    if(t <= 4 || d < 0) hdr.classList.remove('away');
+    else hdr.classList.add('away');
+  }, {passive:true});
+}
+
 function boot(){
-  load(); applySize();
+  load(); applySize(); watchHeader();
   var chips = document.getElementById('chips');
   topTags(18).forEach(function(t){
     var b = document.createElement('button');
@@ -917,17 +1003,18 @@ function start(rows){
 
   // Доли тем считаем по той же выгрузке, что показываем, — порог не
   // может разъехаться с данными.
+  // Считаем по тому же источнику, из которого потом берутся темы, иначе
+  // подборки, подставленные вместо тегов, в отсев вообще не попадут.
   var cnt = {};
-  LESSONS.forEach(function(l){ (l.tags||[]).forEach(function(t){
-    cnt[t] = (cnt[t]||0)+1; }); });
+  LESSONS.forEach(function(l){
+    var t = l.tags && l.tags.length ? l.tags : (l.lists || []);
+    t.forEach(function(x){ cnt[x] = (cnt[x]||0)+1; });
+  });
   var lim = LESSONS.length * TAGMAX;
   Object.keys(cnt).forEach(function(t){
-    // По ПОДСТРОКЕ, а не по совпадению: «С чего начать 🔥» с эмодзи на
-    // конце точному сравнению не равен ничему.
-    var low = t.toLowerCase(), meta = false, j;
-    for(j = 0; j < META_TAGS.length; j++)
-      if(low.indexOf(META_TAGS[j]) >= 0){ meta = true; break; }
-    if(cnt[t] > lim || meta) BLAND[t] = 1;
+    // Два правила: слишком широкая тема ничего не различает, полка
+    // каталога темой и не была.
+    if(cnt[t] > lim || shelf(t)) BLAND[t] = 1;
   });
   // Нет ни одного урока со свежими решениями — значит поля в выгрузке нет
   // (или блок D2 ноутбука был выключен). Шкалу не строим, вес не отдаём.
